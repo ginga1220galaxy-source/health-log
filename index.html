@@ -105,6 +105,57 @@
     border-radius: 18px;
     text-shadow: 1px 1px 0 #111;
   }
+  .clap-burst { position: fixed; inset: 0; overflow: hidden; pointer-events: none; z-index: 9999; }
+  .clap-piece {
+    position: absolute;
+    bottom: -12vh;
+    animation-name: clapFloat;
+    animation-timing-function: ease-out;
+    animation-fill-mode: forwards;
+    filter: drop-shadow(2px 2px 0 rgba(17,17,17,.35));
+  }
+  @keyframes clapFloat {
+    0% { transform: translateY(0) rotate(0deg) scale(.7); opacity: 0; }
+    12% { opacity: 1; }
+    100% { transform: translateY(-118vh) rotate(340deg) scale(1.25); opacity: 0; }
+  }
+  .clap-cheer {
+    position: absolute;
+    left: 50%;
+    top: 42%;
+    transform: translate(-50%, -50%) rotate(-4deg);
+    padding: 14px 22px;
+    color: #fff;
+    background: linear-gradient(90deg, #111, #ff2e88, #111);
+    border: 3px dashed #fff;
+    outline: 3px solid #111;
+    border-radius: 999px;
+    font-size: clamp(26px, 8vw, 48px);
+    font-weight: 900;
+    white-space: nowrap;
+    text-shadow: 2px 2px 0 #111;
+    animation: clapCheer 2.4s ease-out forwards;
+  }
+  @keyframes clapCheer {
+    0% { transform: translate(-50%, -50%) rotate(-4deg) scale(.4); opacity: 0; }
+    18% { transform: translate(-50%, -50%) rotate(-4deg) scale(1.12); opacity: 1; }
+    72% { opacity: 1; }
+    100% { transform: translate(-50%, -68%) rotate(2deg) scale(1); opacity: 0; }
+  }
+  .danmaku {
+    position: absolute;
+    left: 100vw;
+    white-space: nowrap;
+    font-weight: 900;
+    text-shadow: 2px 2px 0 #111, -1px -1px 0 #111;
+    animation-name: danmakuFlow;
+    animation-timing-function: linear;
+    animation-fill-mode: forwards;
+  }
+  @keyframes danmakuFlow {
+    from { transform: translateX(0); }
+    to { transform: translateX(calc(-100vw - 100%)); }
+  }
 </style>
 </head>
 <body>
@@ -366,7 +417,47 @@ async function load() {
 }
 function esc(s) { return String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
 
+function showClapCelebration() {
+  const burst = document.createElement("div");
+  burst.className = "clap-burst";
+  document.body.appendChild(burst);
+
+  const cheer = document.createElement("div");
+  cheer.className = "clap-cheer";
+  cheer.textContent = ["いえーい！👏👏👏", "拍手喝采ー！👏", "すごーい！いえーい！", "8888888888"][Math.floor(Math.random() * 4)];
+  burst.appendChild(cheer);
+
+  for (let i = 0; i < 42; i++) {
+    const piece = document.createElement("span");
+    piece.className = "clap-piece";
+    piece.textContent = ["👏", "👏", "👏", "🎉", "✨", "💖"][Math.floor(Math.random() * 6)];
+    piece.style.left = Math.random() * 96 + "vw";
+    piece.style.fontSize = 24 + Math.random() * 34 + "px";
+    piece.style.animationDuration = 2.1 + Math.random() * 1.8 + "s";
+    piece.style.animationDelay = Math.random() * .55 + "s";
+    burst.appendChild(piece);
+  }
+
+  if (Math.random() < .45) {
+    const colors = ["#fff", "#ffd740", "#ff8fbe", "#8be9fd"];
+    for (let i = 0; i < 16; i++) {
+      const line = document.createElement("div");
+      line.className = "danmaku";
+      line.textContent = "888888888888888888";
+      line.style.top = 4 + Math.random() * 82 + "vh";
+      line.style.color = colors[Math.floor(Math.random() * colors.length)];
+      line.style.fontSize = 22 + Math.random() * 24 + "px";
+      line.style.animationDuration = 2.2 + Math.random() * 1.7 + "s";
+      line.style.animationDelay = Math.random() * .8 + "s";
+      burst.appendChild(line);
+    }
+  }
+
+  setTimeout(() => burst.remove(), 4800);
+}
+
 async function react(id, field, cur) {
+  if (field === "claps") showClapCelebration();
   const r = await fetch(SUPABASE_URL + "/rest/v1/entries?id=eq." + id, {
     method: "PATCH", headers: H,
     body: JSON.stringify({ [field]: cur + 1 })
