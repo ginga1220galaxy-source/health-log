@@ -163,6 +163,74 @@
     from { transform: translateX(0); }
     to { transform: translateX(calc(-100vw - 100%)); }
   }
+  .falling-piece {
+    position: absolute;
+    top: -12vh;
+    animation-name: fallingPiece;
+    animation-timing-function: ease-in;
+    animation-fill-mode: forwards;
+    filter: drop-shadow(0 0 8px rgba(255,255,255,.95)) drop-shadow(2px 2px 0 rgba(17,17,17,.25));
+  }
+  @keyframes fallingPiece {
+    0% { transform: translateY(0) translateX(0) rotate(0deg) scale(.7); opacity: 0; }
+    12% { opacity: 1; }
+    55% { transform: translateY(62vh) translateX(28px) rotate(180deg) scale(1.08); opacity: 1; }
+    100% { transform: translateY(118vh) translateX(-18px) rotate(340deg) scale(1.18); opacity: 0; }
+  }
+  .tear-piece {
+    position: absolute;
+    top: -12vh;
+    animation-name: tearFall;
+    animation-timing-function: ease-in;
+    animation-fill-mode: forwards;
+    filter: drop-shadow(2px 2px 0 rgba(17,17,17,.22));
+  }
+  @keyframes tearFall {
+    0% { transform: translateY(0) scale(.75); opacity: 0; }
+    10% { opacity: 1; }
+    78% { opacity: 1; }
+    100% { transform: translateY(104vh) scale(1.12); opacity: 0; }
+  }
+  .tissue-wipe {
+    position: absolute;
+    left: -34vw;
+    top: 48%;
+    font-size: clamp(76px, 24vw, 150px);
+    transform: translateY(-50%) rotate(-12deg);
+    filter: drop-shadow(5px 6px 0 rgba(17,17,17,.28));
+    animation: tissueWipe 1.7s ease-in-out 2.35s forwards;
+    opacity: 0;
+  }
+  @keyframes tissueWipe {
+    0% { left: -34vw; opacity: 0; transform: translateY(-50%) rotate(-14deg); }
+    18% { opacity: 1; }
+    55% { transform: translateY(-62%) rotate(10deg); }
+    100% { left: 104vw; opacity: 1; transform: translateY(-44%) rotate(-8deg); }
+  }
+  .comfort-text {
+    position: absolute;
+    left: 50%;
+    top: 68%;
+    transform: translate(-50%, -50%) rotate(-3deg);
+    padding: 12px 20px;
+    color: #fff;
+    background: linear-gradient(90deg, #111, #4aa3df, #ff8fbe);
+    border: 3px dashed #fff;
+    outline: 3px solid #111;
+    border-radius: 999px;
+    font-size: clamp(22px, 6.5vw, 38px);
+    font-weight: 900;
+    white-space: nowrap;
+    text-shadow: 2px 2px 0 #111;
+    opacity: 0;
+    animation: comfortText 2s ease-out 2.75s forwards;
+  }
+  @keyframes comfortText {
+    0% { opacity: 0; transform: translate(-50%, -30%) rotate(-3deg) scale(.65); }
+    25% { opacity: 1; transform: translate(-50%, -50%) rotate(-3deg) scale(1.08); }
+    78% { opacity: 1; }
+    100% { opacity: 0; transform: translate(-50%, -72%) rotate(1deg) scale(1); }
+  }
 </style>
 </head>
 <body>
@@ -463,8 +531,52 @@ function showClapCelebration() {
   setTimeout(() => burst.remove(), 4800);
 }
 
+function showHeartRain() {
+  const burst = document.createElement("div");
+  burst.className = "clap-burst";
+  document.body.appendChild(burst);
+  for (let i = 0; i < 52; i++) {
+    const piece = document.createElement("span");
+    piece.className = "falling-piece";
+    piece.textContent = ["💖", "💗", "💓", "✨", "⭐", "🩷"][Math.floor(Math.random() * 6)];
+    piece.style.left = Math.random() * 96 + "vw";
+    piece.style.fontSize = 24 + Math.random() * 38 + "px";
+    piece.style.animationDuration = 2.4 + Math.random() * 1.9 + "s";
+    piece.style.animationDelay = Math.random() * .8 + "s";
+    burst.appendChild(piece);
+  }
+  setTimeout(() => burst.remove(), 5400);
+}
+
+function showSadComfort() {
+  const burst = document.createElement("div");
+  burst.className = "clap-burst";
+  document.body.appendChild(burst);
+  for (let i = 0; i < 64; i++) {
+    const tear = document.createElement("span");
+    tear.className = "tear-piece";
+    tear.textContent = ["💧", "💧", "💦", "😢"][Math.floor(Math.random() * 4)];
+    tear.style.left = Math.random() * 97 + "vw";
+    tear.style.fontSize = 24 + Math.random() * 38 + "px";
+    tear.style.animationDuration = 1.7 + Math.random() * 1.5 + "s";
+    tear.style.animationDelay = Math.random() * .75 + "s";
+    burst.appendChild(tear);
+  }
+  const tissue = document.createElement("div");
+  tissue.className = "tissue-wipe";
+  tissue.textContent = "🧻";
+  burst.appendChild(tissue);
+  const text = document.createElement("div");
+  text.className = "comfort-text";
+  text.textContent = "よしよし、ふいてあげるね";
+  burst.appendChild(text);
+  setTimeout(() => burst.remove(), 5200);
+}
+
 async function react(id, field, cur) {
   if (field === "claps") showClapCelebration();
+  if (field === "likes") showHeartRain();
+  if (field === "sad") showSadComfort();
   const r = await fetch(SUPABASE_URL + "/rest/v1/entries?id=eq." + id, {
     method: "PATCH", headers: H,
     body: JSON.stringify({ [field]: cur + 1 })
