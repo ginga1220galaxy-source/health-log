@@ -82,6 +82,12 @@
   .trash-entry { border-top: 2px dashed #ff8fbe; padding: 12px 0; }
   .trash-entry:first-child { border-top: 0; }
   .danger { color: #fff; background: linear-gradient(180deg, #555, #111); }
+  .comments { margin-top: 14px; border-top: 2px dashed #ff8fbe; padding-top: 10px; }
+  .comment { background: #fff0f7; border: 1px solid #ffc2da; border-radius: 14px; padding: 8px 10px; margin-top: 7px; font-size: 14px; line-height: 1.5; }
+  .comment-name { color: #e91e7f; font-weight: 900; margin-right: 6px; }
+  .comment-form { display: flex; gap: 7px; align-items: stretch; margin-top: 9px; }
+  .comment-form input { margin-top: 0; }
+  .comment-form button { white-space: nowrap; margin-top: 0; }
   .empty { text-align: center; color: #9b5574; padding: 20px; }
   .err { color: #c2185b; font-size: 13px; font-weight: 700; text-align: center; }
   #preview { width: 100%; border: 2px solid #ff8fbe; border-radius: 16px; margin-top: 8px; display: none; }
@@ -255,6 +261,7 @@ $("photo").onchange = async () => {
 };
 
 let allRows = [];
+let allComments = [];
 let calY = new Date().getFullYear(), calM = new Date().getMonth();
 let filterDate = null;
 
@@ -290,7 +297,9 @@ function renderFeed() {
   const activeRows = allRows.filter(e => !e.deleted_at);
   const rows = filterDate ? activeRows.filter(e => e.entry_date === filterDate) : activeRows;
     if (!rows.length) { feed.innerHTML = '<div class="card empty">まだ記録がないよ。最初の一件を書いてみて💖</div>'; return; }
-    feed.innerHTML = rows.map(e => `
+    feed.innerHTML = rows.map(e => {
+      const comments = allComments.filter(c => c.entry_id === e.id);
+      return `
       <div class="card entry">
         <div class="head"><span class="name">${esc(e.name)}</span><span>${e.entry_date || ""}</span></div>
         ${e.steps ? `<div class="row"><span class="tag">歩数</span>${e.steps.toLocaleString()} 歩</div>` : ""}
@@ -299,10 +308,21 @@ function renderFeed() {
         ${e.mood ? `<div class="row"><span class="tag">気分</span>${esc(e.mood)}</div>` : ""}
         ${e.memo ? `<div class="row"><span class="tag">メモ</span>${esc(e.memo)}</div>` : ""}
         ${e.image_url ? `<img src="${esc(e.image_url)}" loading="lazy">` : ""}
-        <button class="like" onclick="like(${e.id}, ${e.likes || 0})">♥ ${e.likes || 0}</button>
-        <button class="like" onclick="clap(${e.id}, ${e.claps || 0})">👏 ${e.claps || 0}</button>
+        <button class="like" onclick="react(${e.id}, 'likes', ${e.likes || 0})">♥ ${e.likes || 0}</button>
+        <button class="like" onclick="react(${e.id}, 'claps', ${e.claps || 0})">👏 ${e.claps || 0}</button>
+        <button class="like" onclick="react(${e.id}, 'sad', ${e.sad || 0})">😢 ${e.sad || 0}</button>
+        <button class="like" onclick="react(${e.id}, 'laugh', ${e.laugh || 0})">🤣 ${e.laugh || 0}</button>
         <button class="like" onclick="moveToTrash(${e.id})">🗑️ ゴミ箱へ</button>
-      </div>`).join("");
+        <div class="comments">
+          <div style="color:#d81b72;font-weight:900;font-size:13px">💬 コメント</div>
+          ${comments.map(c => `<div class="comment"><span class="comment-name">${esc(c.name)}</span>${esc(c.body)}</div>`).join("")}
+          <div class="comment-form">
+            <input id="comment-${e.id}" maxlength="200" placeholder="コメントを書く" onkeydown="if(event.key==='Enter')addComment(${e.id})">
+            <button class="like" onclick="addComment(${e.id})">送る♡</button>
+          </div>
+        </div>
+      </div>`;
+    }).join("");
 }
 function renderTrash() {
   const trashRows = allRows
@@ -330,9 +350,13 @@ $("toggleTrash").onclick = () => {
 
 async function load() {
   try {
-    const r = await fetch(SUPABASE_URL + "/rest/v1/entries?select=*&order=entry_date.desc,created_at.desc&limit=500", { headers: H });
+    const [r, cr] = await Promise.all([
+      fetch(SUPABASE_URL + "/rest/v1/entries?select=*&order=entry_date.desc,created_at.desc&limit=500", { headers: H }),
+      fetch(SUPABASE_URL + "/rest/v1/comments?select=*&order=created_at.asc&limit=1000", { headers: H })
+    ]);
     if (!r.ok) throw new Error(await r.text());
     allRows = await r.json();
+    allComments = cr.ok ? await cr.json() : [];
     renderCal();
     renderFeed();
     renderTrash();
@@ -342,12 +366,30 @@ async function load() {
 }
 function esc(s) { return String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
 
-async function like(id, cur) {
-  await fetch(SUPABASE_URL + "/rest/v1/entries?id=eq." + id, { method: "PATCH", headers: H, body: JSON.stringify({ likes: cur + 1 }) });
+async function react(id, field, cur) {
+  const r = await fetch(SUPABASE_URL + "/rest/v1/entries?id=eq." + id, {
+    method: "PATCH", headers: H,
+    body: JSON.stringify({ [field]: cur + 1 })
+  });
+  if (!r.ok) { alert("リアクションできなかった…Supabaseの設定を確認してね"); return; }
   load();
 }
-async function clap(id, cur) {
-  await fetch(SUPABASE_URL + "/rest/v1/entries?id=eq." + id, { method: "PATCH", headers: H, body: JSON.stringify({ claps: cur + 1 }) });
+async function addComment(entryId) {
+  const name = $("name").value.trim();
+  if (!name || name === "__custom__") {
+    $("customNameWrap").style.display = "block";
+    alert("先に名前を設定してね");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    return;
+  }
+  const input = $("comment-" + entryId);
+  const body = input.value.trim();
+  if (!body) return;
+  const r = await fetch(SUPABASE_URL + "/rest/v1/comments", {
+    method: "POST", headers: H,
+    body: JSON.stringify({ entry_id: entryId, name, body })
+  });
+  if (!r.ok) { alert("コメントできなかった…Supabaseの設定を確認してね"); return; }
   load();
 }
 async function moveToTrash(id) {
