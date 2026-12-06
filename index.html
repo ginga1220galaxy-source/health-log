@@ -14,14 +14,17 @@
   textarea { min-height: 56px; }
   button.post { width: 100%; margin-top: 14px; padding: 12px; font-size: 16px; border: 0; border-radius: 10px; background: #e8a04c; color: #fff; font-weight: bold; }
   button.post:active { opacity: .7; }
+  button.post:disabled { opacity: .5; }
   .entry .head { display: flex; justify-content: space-between; font-size: 13px; color: #999; }
   .entry .name { font-weight: bold; color: #b5772e; font-size: 15px; }
   .entry .row { margin-top: 6px; font-size: 15px; line-height: 1.5; }
   .entry .tag { color: #aaa; font-size: 12px; margin-right: 6px; }
+  .entry img { width: 100%; border-radius: 10px; margin-top: 10px; }
   .like { margin-top: 10px; border: 1px solid #f0c9a6; background: #fff7ee; color: #d35450; border-radius: 999px; padding: 6px 14px; font-size: 15px; }
   .like:active { transform: scale(1.1); }
   .empty { text-align: center; color: #aaa; padding: 20px; }
   .err { color: #c0392b; font-size: 13px; text-align: center; }
+  #preview { width: 100%; border-radius: 10px; margin-top: 8px; display: none; }
 </style>
 </head>
 <body>
@@ -49,6 +52,9 @@
   </select>
   <label>メモ（なんでも）</label>
   <textarea id="memo" placeholder="今日のこと、なんでも書いてOK"></textarea>
+  <label>写真（運動スクショなど）</label>
+  <input id="photo" type="file" accept="image/*">
+  <img id="preview">
   <button class="post" id="post">記録する</button>
   <p class="err" id="err"></p>
 </div>
@@ -63,6 +69,12 @@ const H = { "apikey": KEY, "Authorization": "Bearer " + KEY, "Content-Type": "ap
 const $ = id => document.getElementById(id);
 $("name").value = localStorage.getItem("hl_name") || "";
 $("date").value = new Date().toISOString().slice(0, 10);
+
+$("photo").onchange = () => {
+  const f = $("photo").files[0];
+  if (f) { $("preview").src = URL.createObjectURL(f); $("preview").style.display = "block"; }
+  else { $("preview").style.display = "none"; }
+};
 
 async function load() {
   const feed = $("feed");
@@ -79,6 +91,7 @@ async function load() {
         ${e.food ? `<div class="row"><span class="tag">食事</span>${esc(e.food)}</div>` : ""}
         ${e.mood ? `<div class="row"><span class="tag">気分</span>${esc(e.mood)}</div>` : ""}
         ${e.memo ? `<div class="row"><span class="tag">メモ</span>${esc(e.memo)}</div>` : ""}
+        ${e.image_url ? `<img src="${esc(e.image_url)}" loading="lazy">` : ""}
         <button class="like" onclick="like(${e.id}, ${e.likes || 0})">♥ ${e.likes || 0}</button>
       </div>`).join("");
   } catch (err) {
@@ -96,21 +109,44 @@ $("post").onclick = async () => {
   const name = $("name").value.trim();
   if (!name) { $("err").textContent = "名前を入れてね"; return; }
   localStorage.setItem("hl_name", name);
-  const body = {
-    name,
-    entry_date: $("date").value || null,
-    steps: $("steps").value ? parseInt($("steps").value) : null,
-    exercise: $("exercise").value.trim() || null,
-    food: $("food").value.trim() || null,
-    mood: $("mood").value || null,
-    memo: $("memo").value.trim() || null
-  };
-  const r = await fetch(SUPABASE_URL + "/rest/v1/entries", { method: "POST", headers: H, body: JSON.stringify(body) });
-  if (!r.ok) { $("err").textContent = "保存に失敗しました：" + (await r.text()).slice(0, 120); return; }
+  $("post").disabled = true;
   $("err").textContent = "";
-  ["steps","exercise","food","memo"].forEach(id => $(id).value = "");
-  $("mood").value = "";
-  load();
+  try {
+    let image_url = null;
+    const f = $("photo").files[0];
+    if (f) {
+      const ext = (f.name.split(".").pop() || "jpg").toLowerCase();
+      const path = Date.now() + "-" + Math.random().toString(36).slice(2, 8) + "." + ext;
+      const up = await fetch(SUPABASE_URL + "/storage/v1/object/photos/" + path, {
+        method: "POST",
+        headers: { "apikey": KEY, "Authorization": "Bearer " + KEY, "Content-Type": f.type || "image/jpeg" },
+        body: f
+      });
+      if (!up.ok) throw new Error("写真のアップロードに失敗：" + (await up.text()).slice(0, 120));
+      image_url = SUPABASE_URL + "/storage/v1/object/public/photos/" + path;
+    }
+    const body = {
+      name,
+      entry_date: $("date").value || null,
+      steps: $("steps").value ? parseInt($("steps").value) : null,
+      exercise: $("exercise").value.trim() || null,
+      food: $("food").value.trim() || null,
+      mood: $("mood").value || null,
+      memo: $("memo").value.trim() || null,
+      image_url
+    };
+    const r = await fetch(SUPABASE_URL + "/rest/v1/entries", { method: "POST", headers: H, body: JSON.stringify(body) });
+    if (!r.ok) throw new Error("保存に失敗しました：" + (await r.text()).slice(0, 120));
+    ["steps","exercise","food","memo"].forEach(id => $(id).value = "");
+    $("mood").value = "";
+    $("photo").value = "";
+    $("preview").style.display = "none";
+    load();
+  } catch (err) {
+    $("err").textContent = err.message;
+  } finally {
+    $("post").disabled = false;
+  }
 };
 
 load();
