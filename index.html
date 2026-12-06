@@ -231,6 +231,7 @@
     78% { opacity: 1; }
     100% { opacity: 0; transform: translate(-50%, -72%) rotate(1deg) scale(1); }
   }
+  .comment-delete { float:right; border:1px solid #ff8fbe; border-radius:999px; background:#fff; color:#c2185b; padding:4px 10px; font-size:13px; font-weight:900; }
 </style>
 </head>
 <body>
@@ -441,7 +442,7 @@ function renderFeed() {
         <button class="like" onclick="moveToTrash(${e.id})">🗑️ ゴミ箱へ</button>
         <div class="comments">
           <div style="color:#d81b72;font-weight:900;font-size:13px">💬 コメント</div>
-          ${comments.map(c => `<div class="comment"><span class="comment-name">${esc(c.name)}</span>${esc(c.body)}</div>`).join("")}
+          ${comments.map(c => `<div class="comment"><button class="comment-delete" onclick="deleteComment(${c.id})">削除</button><span class="comment-name">${esc(c.name)}</span>${esc(c.body)}</div>`).join("")}
           <div class="comment-form">
             <input id="comment-${e.id}" maxlength="200" placeholder="コメントを書く" onkeydown="if(event.key==='Enter')addComment(${e.id})">
             <button class="like" onclick="addComment(${e.id})">送る♡</button>
@@ -600,6 +601,12 @@ async function addComment(entryId) {
     body: JSON.stringify({ entry_id: entryId, name, body })
   });
   if (!r.ok) { alert("コメントできなかった…Supabaseの設定を確認してね"); return; }
+  load();
+}
+async function deleteComment(id) {
+  if (!confirm("このコメントを削除する？")) return;
+  const r = await fetch(SUPABASE_URL + "/rest/v1/comments?id=eq." + id, { method: "DELETE", headers: H });
+  if (!r.ok) { alert("コメントを削除できなかった…"); return; }
   load();
 }
 async function moveToTrash(id) {
