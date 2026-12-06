@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ふたり健康記録</title>
+<style>
+  * { box-sizing: border-box; }
+  body { font-family: -apple-system, "Hiragino Sans", sans-serif; background: #fdf8f2; color: #333; margin: 0; padding: 16px; }
+  h1 { font-size: 20px; text-align: center; color: #b5772e; }
+  .card { background: #fff; border-radius: 14px; padding: 14px; margin: 12px auto; max-width: 520px; box-shadow: 0 2px 8px rgba(0,0,0,.06); }
+  label { display: block; font-size: 13px; color: #888; margin-top: 10px; }
+  input, select, textarea { width: 100%; font-size: 16px; padding: 9px; border: 1px solid #e3d9c8; border-radius: 9px; margin-top: 4px; background: #fffdf9; }
+  textarea { min-height: 56px; }
+  button.post { width: 100%; margin-top: 14px; padding: 12px; font-size: 16px; border: 0; border-radius: 10px; background: #e8a04c; color: #fff; font-weight: bold; }
+  button.post:active { opacity: .7; }
+  .entry .head { display: flex; justify-content: space-between; font-size: 13px; color: #999; }
+  .entry .name { font-weight: bold; color: #b5772e; font-size: 15px; }
+  .entry .row { margin-top: 6px; font-size: 15px; line-height: 1.5; }
+  .entry .tag { color: #aaa; font-size: 12px; margin-right: 6px; }
+  .like { margin-top: 10px; border: 1px solid #f0c9a6; background: #fff7ee; color: #d35450; border-radius: 999px; padding: 6px 14px; font-size: 15px; }
+  .like:active { transform: scale(1.1); }
+  .empty { text-align: center; color: #aaa; padding: 20px; }
+  .err { color: #c0392b; font-size: 13px; text-align: center; }
+</style>
+</head>
+<body>
+<h1>🌿 ふたり健康記録</h1>
+
+<div class="card">
+  <label>あなたの名前</label>
+  <input id="name" placeholder="例：ぎん">
+  <label>日付</label>
+  <input id="date" type="date">
+  <label>歩数</label>
+  <input id="steps" type="number" inputmode="numeric" placeholder="例：8234">
+  <label>運動</label>
+  <input id="exercise" placeholder="例：ヨガ30分、散歩">
+  <label>食べもの</label>
+  <input id="food" placeholder="例：サラダとスープ">
+  <label>気分</label>
+  <select id="mood">
+    <option value="">えらばない</option>
+    <option>😊 いい感じ</option>
+    <option>🙂 ふつう</option>
+    <option>😴 つかれた</option>
+    <option>😣 しんどい</option>
+    <option>🥰 ごきげん</option>
+  </select>
+  <label>メモ（なんでも）</label>
+  <textarea id="memo" placeholder="今日のこと、なんでも書いてOK"></textarea>
+  <button class="post" id="post">記録する</button>
+  <p class="err" id="err"></p>
+</div>
+
+<div id="feed"></div>
+
+<script>
+const SUPABASE_URL = "https://bkenkqagtwkuimoygebs.supabase.co";
+const KEY = "sb_publishable_sOt6llCMJuUwlDXVB9T06w_-zuxqAOi";
+const H = { "apikey": KEY, "Authorization": "Bearer " + KEY, "Content-Type": "application/json" };
+
+const $ = id => document.getElementById(id);
+$("name").value = localStorage.getItem("hl_name") || "";
+$("date").value = new Date().toISOString().slice(0, 10);
+
+async function load() {
+  const feed = $("feed");
+  try {
+    const r = await fetch(SUPABASE_URL + "/rest/v1/entries?select=*&order=entry_date.desc,created_at.desc&limit=100", { headers: H });
+    if (!r.ok) throw new Error(await r.text());
+    const rows = await r.json();
+    if (!rows.length) { feed.innerHTML = '<div class="card empty">まだ記録がないよ。最初の一件を書いてみて🌱</div>'; return; }
+    feed.innerHTML = rows.map(e => `
+      <div class="card entry">
+        <div class="head"><span class="name">${esc(e.name)}</span><span>${e.entry_date || ""}</span></div>
+        ${e.steps ? `<div class="row"><span class="tag">歩数</span>${e.steps.toLocaleString()} 歩</div>` : ""}
+        ${e.exercise ? `<div class="row"><span class="tag">運動</span>${esc(e.exercise)}</div>` : ""}
+        ${e.food ? `<div class="row"><span class="tag">食事</span>${esc(e.food)}</div>` : ""}
+        ${e.mood ? `<div class="row"><span class="tag">気分</span>${esc(e.mood)}</div>` : ""}
+        ${e.memo ? `<div class="row"><span class="tag">メモ</span>${esc(e.memo)}</div>` : ""}
+        <button class="like" onclick="like(${e.id}, ${e.likes || 0})">♥ ${e.likes || 0}</button>
+      </div>`).join("");
+  } catch (err) {
+    feed.innerHTML = '<div class="card empty">読み込みに失敗しました。電波のいいところで再読み込みしてね。</div>';
+  }
+}
+function esc(s) { return String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+
+async function like(id, cur) {
+  await fetch(SUPABASE_URL + "/rest/v1/entries?id=eq." + id, { method: "PATCH", headers: H, body: JSON.stringify({ likes: cur + 1 }) });
+  load();
+}
+
+$("post").onclick = async () => {
+  const name = $("name").value.trim();
+  if (!name) { $("err").textContent = "名前を入れてね"; return; }
+  localStorage.setItem("hl_name", name);
+  const body = {
+    name,
+    entry_date: $("date").value || null,
+    steps: $("steps").value ? parseInt($("steps").value) : null,
+    exercise: $("exercise").value.trim() || null,
+    food: $("food").value.trim() || null,
+    mood: $("mood").value || null,
+    memo: $("memo").value.trim() || null
+  };
+  const r = await fetch(SUPABASE_URL + "/rest/v1/entries", { method: "POST", headers: H, body: JSON.stringify(body) });
+  if (!r.ok) { $("err").textContent = "保存に失敗しました：" + (await r.text()).slice(0, 120); return; }
+  $("err").textContent = "";
+  ["steps","exercise","food","memo"].forEach(id => $(id).value = "");
+  $("mood").value = "";
+  load();
+};
+
+load();
+</script>
+</body>
+</html>
